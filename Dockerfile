@@ -17,15 +17,20 @@ RUN cd api && CGO_ENABLED=0 go build -ldflags='-s -w' -o /out/patchdeck ./cmd/se
 FROM alpine:3.22
 WORKDIR /app
 
-# ca-certificates: outbound HTTPS for notifications. su-exec: privilege drop in the
-# entrypoint. `apk upgrade` pulls the latest patched base packages (e.g. libcrypto3) so a
-# stale base-image snapshot can't carry a fixable CVE past the CI security gate.
-# The patchdeck user is created here; the entrypoint adjusts UID/GID at runtime.
+# ca-certificates-bundle: the CA file Go reads for outbound HTTPS (notifications, OIDC). su-exec:
+# privilege drop in the entrypoint. The patchdeck user is created here; the entrypoint adjusts
+# UID/GID at runtime.
+# No OpenSSL in the runtime image (v2.13.6): Patchdeck's TLS and HTTPS are Go's own crypto, and the
+# only users of libssl3/libcrypto3 were apk itself and busybox's ssl_client. Removing them (and apk)
+# drops a whole class of CVEs that never touched Patchdeck but kept failing the scanners (11
+# OpenSSL CVEs on 2026-11-28, 4 with no fix yet). Extra CAs: mount them and set SSL_CERT_DIR.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache ca-certificates su-exec \
+    && apk add --no-cache ca-certificates-bundle su-exec \
     && addgroup -g 1000 patchdeck \
     && adduser -D -H -u 1000 -G patchdeck patchdeck \
-    && mkdir -p /data && chown patchdeck:patchdeck /data
+    && mkdir -p /data && chown patchdeck:patchdeck /data \
+    && apk del --no-cache --purge ssl_client apk-tools libssl3 libcrypto3 \
+    && test -s /etc/ssl/certs/ca-certificates.crt
 
 COPY --from=api-build /out/patchdeck /app/patchdeck
 COPY entrypoint.sh /app/entrypoint.sh
