@@ -15,7 +15,7 @@
 {{template "tasksjs"}}
 {{template "styles"}}
 </head>
-<body data-pdpage="detail" data-pdhost="{{.V.ID}}"{{if .V.Busy}} data-pdbusy="1"{{end}}>
+<body data-pdpage="detail" data-pdhost="{{.V.ID}}" data-pdscan="{{scanStamp .V}}"{{if .V.Busy}} data-pdbusy="1"{{end}}>
 <div class="app">
   <div class="detail-top">
     <a class="back-btn" href="/"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg> All hosts</a>
