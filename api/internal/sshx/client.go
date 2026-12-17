@@ -1183,7 +1183,7 @@ func (c *Client) runWithStdin(ctx context.Context, host models.Host, seal *crypt
 		if isConnectionLost(runErr) {
 			return out, fmt.Errorf("%w: %v", ErrConnectionLost, built)
 		}
-		return out, built
+		return out, fmt.Errorf("%w: %v", runErr, built)
 	}
 	return out, nil
 }
@@ -1402,7 +1402,7 @@ func (c *Client) runStreamingWithStdin(ctx context.Context, host models.Host, se
 		if isConnectionLost(waitErr) {
 			return out, fmt.Errorf("%w: %v", ErrConnectionLost, built)
 		}
-		return out, built
+		return out, fmt.Errorf("%w: %v", waitErr, built)
 	}
 	return out, nil
 }

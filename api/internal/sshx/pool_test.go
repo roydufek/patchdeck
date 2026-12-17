@@ -101,6 +101,10 @@ func (f *fakeSSH) serve(nc net.Conn, cfg *ssh.ServerConfig) {
 				f.mu.Unlock()
 				out, code := h(p.Cmd, string(in))
 				_, _ = ch.Write([]byte(out))
+				if code == delayedExit { // stream output, then outlast the client deadline
+					time.Sleep(250 * time.Millisecond)
+					code = 0
+				}
 				if code == dropConn { // simulate the path dying mid-command (tailscale restart, reboot…)
 					time.Sleep(50 * time.Millisecond)
 					sc.Close()
@@ -133,6 +137,9 @@ func (f *fakeSSH) commands() ([]string, []string) {
 // dropConn as a handler exit code makes the fake server cut the whole connection after writing
 // the output, without sending an exit status.
 const dropConn = 999
+
+// delayedExit sends output before delaying a successful exit past the test deadline.
+const delayedExit = 998
 
 func newSigner(t *testing.T) ssh.Signer {
 	_, k, _ := ed25519.GenerateKey(rand.Reader)
