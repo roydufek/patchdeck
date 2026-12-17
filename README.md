@@ -102,6 +102,7 @@ It's **agentless**: nothing to install on your hosts, no daemon phoning home. Pa
 ### Prerequisites
 
 - Docker &amp; Docker Compose
+- Published container images support Linux AMD64 and ARM64 (including Raspberry Pi with a 64-bit OS). Docker selects the matching architecture automatically.
 - SSH access to your target hosts (password or key auth)
 
 ### 1. Create your project directory

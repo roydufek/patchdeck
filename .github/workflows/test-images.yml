@@ -1,0 +1,53 @@
+name: Test Docker images
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'entrypoint.sh'
+      - 'api/**'
+      - '.github/workflows/test-images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux/amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: patchdeck:test
+      - name: Start container and check health
+        run: |
+          docker run -d --name patchdeck-test \
+            -e PATCHDECK_MASTER_KEY="$(openssl rand -hex 32)" \
+            patchdeck:test
+          for attempt in $(seq 1 30); do
+            if docker exec patchdeck-test /app/patchdeck healthcheck; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs patchdeck-test
+          exit 1
+      - name: Container logs
+        if: always()
+        run: docker logs patchdeck-test || true
+      - name: Clean up
+        if: always()
+        run: docker rm -f patchdeck-test || true
