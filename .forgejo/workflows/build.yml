@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: login to forgejo registry
-        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login forgejo.devbox.roydufek.com -u roydufek --password-stdin
+        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login forgejo.dev.roydufek.com -u roydufek --password-stdin
 
       - name: extract version
         id: version
@@ -65,10 +65,13 @@ jobs:
         run: |
           # buildx --load uses BuildKit and loads the result into the host docker
           # image store so the trivy/grype scans + push can reference it by tag.
-          docker buildx build --load \
-            -t forgejo.devbox.roydufek.com/roydufek/patchdeck:v${{ steps.version.outputs.app_version }} \
-            -t forgejo.devbox.roydufek.com/roydufek/patchdeck:${{ steps.version.outputs.short_sha }} \
-            -t forgejo.devbox.roydufek.com/roydufek/patchdeck:latest \
+          # --pull --no-cache: always the current base image and a real `apk upgrade`. The runner shares
+          # the host's build cache, so a cached upgrade layer kept a week-old busybox (1.37.0-r21, 2 fixable
+          # HIGH CVEs) and failed the gate on 2026-12-19 while a fresh build was clean (r24).
+          docker buildx build --load --pull --no-cache \
+            -t forgejo.dev.roydufek.com/roydufek/patchdeck:v${{ steps.version.outputs.app_version }} \
+            -t forgejo.dev.roydufek.com/roydufek/patchdeck:${{ steps.version.outputs.short_sha }} \
+            -t forgejo.dev.roydufek.com/roydufek/patchdeck:latest \
             .
 
       # Waivers: .trivyignore = dated, reasoned, ≤30-day waivers only (hub standard § Scanner waivers).
@@ -108,13 +111,13 @@ jobs:
       # pressure that keeps the image at zero fixable HIGH/CRITICAL.
       # Each scanner runs in its own throwaway container on the host's docker (--pull=always = latest
       # program + a fresh DB, no cache). The waiver files go in with `docker cp`: a `-v /tmp/...` bind
-      # would resolve on the devbox HOST, not in this job container. The scanner container doesn't get
+      # would resolve on the dev HOST, not in this job container. The scanner container doesn't get
       # the job's env, so Forgejo's GITHUB_TOKEN can't reach Trivy (the 2026-11-03 ghcr DENIED).
       - name: trivy scan (gate — fixable HIGH/CRITICAL)
         run: |
           C=$(docker create --pull=always --quiet -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
             image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --ignorefile /trivy-waivers --exit-code 1 \
-            forgejo.devbox.roydufek.com/roydufek/patchdeck:v${{ steps.version.outputs.app_version }})
+            forgejo.dev.roydufek.com/roydufek/patchdeck:v${{ steps.version.outputs.app_version }})
           docker cp /tmp/trivy-waivers "$C:/trivy-waivers"
           rc=0; docker start -a "$C" || rc=$?; docker rm -v "$C" >/dev/null; exit $rc
 
@@ -122,7 +125,7 @@ jobs:
         run: |
           C=$(docker create --pull=always --quiet -v /var/run/docker.sock:/var/run/docker.sock anchore/grype:latest \
             --only-fixed --fail-on high -c /grype-waivers.yaml \
-            forgejo.devbox.roydufek.com/roydufek/patchdeck:v${{ steps.version.outputs.app_version }})
+            forgejo.dev.roydufek.com/roydufek/patchdeck:v${{ steps.version.outputs.app_version }})
           docker cp /tmp/grype-waivers.yaml "$C:/grype-waivers.yaml"
           rc=0; docker start -a "$C" || rc=$?; docker rm -v "$C" >/dev/null; exit $rc
 
@@ -132,7 +135,7 @@ jobs:
         run: |
           docker run --rm --pull=always --quiet -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
             image --scanners vuln --severity LOW,MEDIUM,HIGH,CRITICAL --exit-code 0 \
-            forgejo.devbox.roydufek.com/roydufek/patchdeck:v${{ steps.version.outputs.app_version }}
+            forgejo.dev.roydufek.com/roydufek/patchdeck:v${{ steps.version.outputs.app_version }}
 
       - name: push image
-        run: docker push --all-tags forgejo.devbox.roydufek.com/roydufek/patchdeck
+        run: docker push --all-tags forgejo.dev.roydufek.com/roydufek/patchdeck
